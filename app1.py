@@ -1,5 +1,6 @@
 import os
 import io
+import re
 import requests
 import pandas as pd
 import streamlit as st
@@ -7,7 +8,7 @@ from datetime import date, datetime
 from reportlab.lib.pagesizes import landscape, A5
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
@@ -82,7 +83,8 @@ LABEL_MAPPINGS = {
         "field-162_2": "印刷サイズ", "field-162_21": "斤量", "field-162_20": "目",
         "field-162_6": "通数", "field-162_7": "頁数", "field-162_9": "色表",
         "field-162_10": "色裏", "field-162_11": "台数", "field-162_12": "版数",
-        "field-162_13": "納入日", "field-162_18": "時間", "field-162_16": "備考",
+        "field-162_13": "納入日", "field-162_18": "時間", "field-162_24": "仕上サイズ",
+        "field-162_22": "個数", "field-162_16": "備考",
         "field-162_5": "発注先", "field-162_14": "発注者",
     },
     "field-153": { # 製本発注
@@ -182,6 +184,23 @@ def generate_excel_download(lists_by_type, start_str, end_str):
 # ==========================================
 # PDF生成関数 (A5横サイズ)
 # ==========================================
+def _calc_col_widths(char_counts, total_width=555.0):
+    total_chars = sum(char_counts)
+    if total_chars <= 0:
+        return [total_width / len(char_counts)] * len(char_counts)
+    return [total_width * (c / total_chars) for c in char_counts]
+
+def _is_numeric_value(val):
+    if val is None:
+        return False
+    s = str(val).strip()
+    if not s:
+        return False
+    # 全角数字を半角へ変換し、カンマ・円記号・空白を除去して数値判定
+    zen_to_han = str.maketrans("０１２３４５６７８９，．－＋", "0123456789,.-+")
+    cleaned = s.translate(zen_to_han).replace(",", "").replace("円", "").strip()
+    return bool(re.fullmatch(r"[+-]?\d+(?:\.\d+)?", cleaned))
+
 def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=landscape(A5), leftMargin=20, rightMargin=20, topMargin=20, bottomMargin=20)
@@ -198,8 +217,10 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     TEXT_DARK = colors.HexColor('#222222')
     
     title_style = ParagraphStyle('TitleStyle', fontName=font_name, fontSize=12, leading=14, textColor=NAVY_MAIN, alignment=1)
-    cell_style = ParagraphStyle('CellStyle', fontName=font_name, fontSize=7.5, leading=9.5, textColor=TEXT_DARK)
-    header_cell_style = ParagraphStyle('HeaderCellStyle', fontName=font_name, fontSize=7.5, leading=9.5, textColor=colors.white)
+    cell_left_style = ParagraphStyle('CellLeftStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=0)
+    cell_center_style = ParagraphStyle('CellCenterStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=1)
+    cell_right_style = ParagraphStyle('CellRightStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=2)
+    header_cell_style = ParagraphStyle('HeaderCellStyle', fontName=font_name, fontSize=7, leading=9, textColor=colors.white, alignment=1)
     issuer_style = ParagraphStyle('IssuerStyle', fontName=font_name, fontSize=7.5, leading=10, textColor=TEXT_DARK)
     date_style = ParagraphStyle('DateStyle', fontName=font_name, fontSize=8, leading=10, textColor=TEXT_DARK, alignment=2)
     
@@ -218,7 +239,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     
     dest_html = (
         f"<b>発注先:</b> <font size=10><b>{supplier_name} 御中</b></font><br/>"
-        f"<b>受注番号:</b> {order_no}  <b>得意先名:</b> {customer}"
+        f"<b>発注番号:</b> {order_no}  <b>得意先名:</b> {customer}"
     )
     
     header_table_data = [
@@ -239,7 +260,14 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     ]))
     story.append(t_header)
     story.append(Spacer(1, 10))
-    
+
+    def _pick_cell_style(col_key, val, force_center=False, force_numeric=False):
+        if force_center:
+            return cell_center_style
+        if force_numeric or _is_numeric_value(val):
+            return cell_right_style
+        return cell_left_style
+
     table_content = []
     table_styles = [
         ('BOX', (0,0), (-1,-1), 1, NAVY_MAIN),
@@ -248,11 +276,13 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
         ('TOPPADDING', (0,0), (-1,-1), 3),
         ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+        ('LEFTPADDING', (0,0), (-1,-1), 3),
+        ('RIGHTPADDING', (0,0), (-1,-1), 3),
     ]
-    
-    col_widths = [48, 52, 55, 48, 42, 38, 45, 52, 45, 55, 55]
-    
+
     if sub_type == "用紙発注":
+        col_widths = _calc_col_widths([4, 9, 8, 6, 3, 2, 4, 3, 3, 3, 2])
+        span_last_col = len(col_widths) - 1
         table_content.append([
             Paragraph("用途", header_cell_style), Paragraph("納品先", header_cell_style),
             Paragraph("用紙銘柄", header_cell_style), Paragraph("原紙サイズ", header_cell_style),
@@ -263,106 +293,128 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
         ])
         for row in rows_data:
             n_date = str(row.get('納入日', ''))[5:]
+            vals = [
+                (row.get('用途', ''), False, False),
+                (row.get('納品先', ''), False, False),
+                (row.get('用紙銘柄', ''), False, False),
+                (row.get('原紙サイズ', ''), False, False),
+                (row.get('斤量', ''), False, False),
+                (row.get('目', ''), False, False),
+                (row.get('全判紙数', ''), False, True),
+                (row.get('断裁後サイズ', ''), False, False),
+                (row.get('納入枚数', ''), False, True),
+                (n_date, True, False),
+                (row.get('時間', ''), True, False),
+            ]
             table_content.append([
-                Paragraph(str(row.get('用途', '')), cell_style),
-                Paragraph(str(row.get('納品先', '')), cell_style),
-                Paragraph(str(row.get('用紙銘柄', '')), cell_style),
-                Paragraph(str(row.get('原紙サイズ', '')), cell_style),
-                Paragraph(str(row.get('斤量', '')), cell_style),
-                Paragraph(str(row.get('目', '')), cell_style),
-                Paragraph(str(row.get('全判紙数', '')), cell_style),
-                Paragraph(str(row.get('断裁後サイズ', '')), cell_style),
-                Paragraph(str(row.get('納入枚数', '')), cell_style),
-                Paragraph(n_date, cell_style),
-                Paragraph(str(row.get('時間', '')), cell_style)
+                Paragraph(str(v if v is not None else ''), _pick_cell_style(None, v, fc, fn))
+                for v, fc, fn in vals
             ])
-            r_idx = len(table_content)
-            table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_style)] + [''] * 10)
-            table_styles.append(('SPAN', (0, r_idx), (10, r_idx)))
-            table_styles.append(('BACKGROUND', (0, r_idx), (10, r_idx), colors.HexColor('#F8F9FA')))
-            
+            r_idx = len(table_content) - 1
+            table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_left_style)] + [''] * span_last_col)
+            table_styles.append(('SPAN', (0, r_idx + 1), (span_last_col, r_idx + 1)))
+            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.HexColor('#F8F9FA')))
+
     elif sub_type == "印刷発注":
+        col_widths = _calc_col_widths([4, 9, 8, 3, 3, 2, 4, 3, 3, 2, 2, 3, 2, 4, 3])
+        span_last_col = len(col_widths) - 1
         table_content.append([
             Paragraph("用途", header_cell_style), Paragraph("納品先", header_cell_style),
             Paragraph("用紙銘柄", header_cell_style), Paragraph("印刷サイズ", header_cell_style),
             Paragraph("斤量", header_cell_style), Paragraph("目", header_cell_style),
             Paragraph("通数", header_cell_style), Paragraph("頁数", header_cell_style),
-            Paragraph("表/裏", header_cell_style), Paragraph("台/版", header_cell_style),
-            Paragraph("納入日", header_cell_style)
+            Paragraph("表/裏", header_cell_style), Paragraph("台数", header_cell_style),
+            Paragraph("版数", header_cell_style), Paragraph("納入日", header_cell_style),
+            Paragraph("時間", header_cell_style), Paragraph("仕上サイズ", header_cell_style),
+            Paragraph("個数", header_cell_style)
         ])
         for row in rows_data:
             n_date = str(row.get('納入日', ''))[5:]
+            omote_ura = f"{row.get('色表','')}/{row.get('色裏','')}"
+            vals = [
+                (row.get('用途', ''), False, False),
+                (row.get('納品先', ''), False, False),
+                (row.get('用紙銘柄', ''), False, False),
+                (row.get('印刷サイズ', ''), False, False),
+                (row.get('斤量', ''), False, False),
+                (row.get('目', ''), False, False),
+                (row.get('通数', ''), False, True),
+                (row.get('頁数', ''), False, True),
+                (omote_ura, True, False),
+                (row.get('台数', ''), False, True),
+                (row.get('版数', ''), False, True),
+                (n_date, True, False),
+                (row.get('時間', ''), True, False),
+                (row.get('仕上サイズ', ''), False, False),
+                (row.get('個数', ''), False, True),
+            ]
             table_content.append([
-                Paragraph(str(row.get('用途', '')), cell_style),
-                Paragraph(str(row.get('納品先', '')), cell_style),
-                Paragraph(str(row.get('用紙銘柄', '')), cell_style),
-                Paragraph(str(row.get('印刷サイズ', '')), cell_style),
-                Paragraph(str(row.get('斤量', '')), cell_style),
-                Paragraph(str(row.get('目', '')), cell_style),
-                Paragraph(str(row.get('通数', '')), cell_style),
-                Paragraph(str(row.get('頁数', '')), cell_style),
-                Paragraph(f"{row.get('色表','')}/{row.get('色裏','')}", cell_style),
-                Paragraph(f"{row.get('台数','')}/{row.get('版数','')}", cell_style),
-                Paragraph(n_date, cell_style)
+                Paragraph(str(v if v is not None else ''), _pick_cell_style(None, v, fc, fn))
+                for v, fc, fn in vals
             ])
-            r_idx = len(table_content)
-            table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_style)] + [''] * 10)
-            table_styles.append(('SPAN', (0, r_idx), (10, r_idx)))
-            table_styles.append(('BACKGROUND', (0, r_idx), (10, r_idx), colors.HexColor('#F8F9FA')))
+            r_idx = len(table_content) - 1
+            table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_left_style)] + [''] * span_last_col)
+            table_styles.append(('SPAN', (0, r_idx + 1), (span_last_col, r_idx + 1)))
+            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.HexColor('#F8F9FA')))
 
     elif sub_type == "製本発注":
+        col_widths = _calc_col_widths([4, 9, 9, 9, 10, 4, 4, 3])
+        span_last_col = len(col_widths) - 1
         table_content.append([
             Paragraph("用途", header_cell_style), Paragraph("納品先", header_cell_style),
             Paragraph("製本", header_cell_style), Paragraph("加工", header_cell_style),
             Paragraph("詳細", header_cell_style), Paragraph("部数", header_cell_style),
-            Paragraph("納入日", header_cell_style), Paragraph("時間", header_cell_style),
-            Paragraph("", header_cell_style), Paragraph("", header_cell_style), Paragraph("", header_cell_style)
+            Paragraph("納入日", header_cell_style), Paragraph("時間", header_cell_style)
         ])
         for row in rows_data:
             n_date = str(row.get('納入日', ''))[5:]
+            vals = [
+                (row.get('用途', ''), False, False),
+                (row.get('納品先', ''), False, False),
+                (row.get('製本', ''), False, False),
+                (row.get('加工', ''), False, False),
+                (row.get('詳細', ''), False, False),
+                (row.get('部数', ''), False, True),
+                (n_date, True, False),
+                (row.get('時間', ''), True, False),
+            ]
             table_content.append([
-                Paragraph(str(row.get('用途', '')), cell_style),
-                Paragraph(str(row.get('納品先', '')), cell_style),
-                Paragraph(str(row.get('製本', '')), cell_style),
-                Paragraph(str(row.get('加工', '')), cell_style),
-                Paragraph(str(row.get('詳細', '')), cell_style),
-                Paragraph(str(row.get('部数', '')), cell_style),
-                Paragraph(n_date, cell_style),
-                Paragraph(str(row.get('時間', '')), cell_style),
-                '', '', ''
+                Paragraph(str(v if v is not None else ''), _pick_cell_style(None, v, fc, fn))
+                for v, fc, fn in vals
             ])
-            r_idx = len(table_content)
-            table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_style)] + [''] * 10)
-            table_styles.append(('SPAN', (0, r_idx), (10, r_idx)))
-            table_styles.append(('BACKGROUND', (0, r_idx), (10, r_idx), colors.HexColor('#F8F9FA')))
+            r_idx = len(table_content) - 1
+            table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_left_style)] + [''] * span_last_col)
+            table_styles.append(('SPAN', (0, r_idx + 1), (span_last_col, r_idx + 1)))
+            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.HexColor('#F8F9FA')))
 
     elif sub_type == "その他発注":
+        col_widths = _calc_col_widths([9, 4, 3, 12, 4, 4, 4])
+        span_last_col = len(col_widths) - 1
         table_content.append([
-            Paragraph("納品先", header_cell_style), Paragraph("数量", header_cell_style),
-            Paragraph("仕入単価", header_cell_style), Paragraph("合計金額", header_cell_style),
-            Paragraph("納入日", header_cell_style), Paragraph("時間", header_cell_style),
-            Paragraph("", header_cell_style), Paragraph("", header_cell_style), Paragraph("", header_cell_style), Paragraph("", header_cell_style), Paragraph("", header_cell_style)
+            Paragraph("納品先", header_cell_style), Paragraph("納入日", header_cell_style),
+            Paragraph("時間", header_cell_style), Paragraph("依頼内容", header_cell_style),
+            Paragraph("部数", header_cell_style), Paragraph("仕入単価", header_cell_style),
+            Paragraph("合計", header_cell_style)
         ])
         for row in rows_data:
             n_date = str(row.get('納入日', ''))[5:]
+            vals = [
+                (row.get('納品先', ''), False, False),
+                (n_date, True, False),
+                (row.get('時間', ''), True, False),
+                (row.get('作業内容・仕様', ''), False, False),
+                (row.get('数量', ''), False, True),
+                (row.get('仕入単価', ''), False, True),
+                (row.get('合計金額', ''), False, True),
+            ]
             table_content.append([
-                Paragraph(str(row.get('納品先', '')), cell_style),
-                Paragraph(str(row.get('数量', '')), cell_style),
-                Paragraph(str(row.get('仕入単価', '')), cell_style),
-                Paragraph(str(row.get('合計金額', '')), cell_style),
-                Paragraph(n_date, cell_style),
-                Paragraph(str(row.get('時間', '')), cell_style),
-                '', '', '', '', ''
+                Paragraph(str(v if v is not None else ''), _pick_cell_style(None, v, fc, fn))
+                for v, fc, fn in vals
             ])
-            req_idx = len(table_content)
-            table_content.append([Paragraph(f"<b>依頼内容:</b> {row.get('作業内容・仕様', '')}", cell_style)] + [''] * 10)
-            table_styles.append(('SPAN', (0, req_idx), (10, req_idx)))
-            table_styles.append(('BACKGROUND', (0, req_idx), (10, req_idx), colors.HexColor('#F8F9FA')))
-            
-            rem_idx = len(table_content)
-            table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_style)] + [''] * 10)
-            table_styles.append(('SPAN', (0, rem_idx), (10, rem_idx)))
-            table_styles.append(('BACKGROUND', (0, rem_idx), (10, rem_idx), colors.HexColor('#F8F9FA')))
+            r_idx = len(table_content) - 1
+            table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_left_style)] + [''] * span_last_col)
+            table_styles.append(('SPAN', (0, r_idx + 1), (span_last_col, r_idx + 1)))
+            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.HexColor('#F8F9FA')))
 
     t_main = Table(table_content, colWidths=col_widths)
     t_main.setStyle(TableStyle(table_styles))
@@ -436,7 +488,7 @@ with tab_order:
                         st.download_button(
                             label=f"📥 【{sub_name}】 {sup_name} 宛 発注書PDFをダウンロード",
                             data=pdf_bytes,
-                            file_name=f"発注書_{rec.get('field-95','')}_{sub_name}_{sup_name}.pdf",
+                            file_name=f"発注書_{rec.get('field-95','')}_{sub_name}_{sup_name}殿.pdf",
                             mime="application/pdf",
                             key=f"pdf_{f_id}_{sup_name}"
                         )
@@ -544,6 +596,7 @@ with tab_summary:
                                     "通数": d.get("通数", ""), "頁数": d.get("頁数", ""),
                                     "色表": d.get("色表", ""), "色裏": d.get("色裏", ""),
                                     "台数": d.get("台数", ""), "版数": d.get("版数", ""),
+                                    "仕上サイズ": d.get("仕上サイズ", ""), "個数": d.get("個数", ""),
                                     "時間": d.get("時間", ""), "備考": d.get("備考", "")
                                 })
                             elif label == "製本":
