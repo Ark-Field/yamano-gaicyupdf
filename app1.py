@@ -196,10 +196,13 @@ def _is_numeric_value(val):
     s = str(val).strip()
     if not s:
         return False
-    # 全角数字を半角へ変換し、カンマ・円記号・空白を除去して数値判定
     zen_to_han = str.maketrans("０１２３４５６７８９，．－＋", "0123456789,.-+")
     cleaned = s.translate(zen_to_han).replace(",", "").replace("円", "").strip()
     return bool(re.fullmatch(r"[+-]?\d+(?:\.\d+)?", cleaned))
+
+def _fmt_bold_cell(text):
+    s = str(text if text is not None else "")
+    return f"<b>{s}</b>" if s != "" else ""
 
 def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     buffer = io.BytesIO()
@@ -230,6 +233,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     customer = rec.get('field-98', '')
     staff_name = rows_data[0].get('発注者', rec.get('field-100', '')) if rows_data else rec.get('field-100', '')
     today_str = date.today().strftime("%Y年%m月%d日")
+    display_sub_type = "発注" if sub_type == "その他発注" else sub_type
     
     issuer_html = (
         "<b>ヤマノ印刷株式会社</b><br/>"
@@ -243,7 +247,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     )
     
     header_table_data = [
-        [Paragraph(f"<b>発 注 書（{sub_type}）</b>", title_style), Paragraph(f"<b>発注日:</b> {today_str}", date_style)],
+        [Paragraph(f"<b>発 注 書（{display_sub_type}）</b>", title_style), Paragraph(f"<b>発注日:</b> {today_str}", date_style)],
         [Paragraph(issuer_html, issuer_style), Paragraph(dest_html, issuer_style)]
     ]
     
@@ -261,7 +265,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     story.append(t_header)
     story.append(Spacer(1, 10))
 
-    def _pick_cell_style(col_key, val, force_center=False, force_numeric=False):
+    def _pick_cell_style(val, force_center=False, force_numeric=False):
         if force_center:
             return cell_center_style
         if force_numeric or _is_numeric_value(val):
@@ -285,7 +289,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
         span_last_col = len(col_widths) - 1
         table_content.append([
             Paragraph("用途", header_cell_style), Paragraph("納品先", header_cell_style),
-            Paragraph("用紙銘柄", header_cell_style), Paragraph("原紙サイズ", header_cell_style),
+            Paragraph("用紙銘柄", header_cell_style), Paragraph("原紙 サイズ", header_cell_style),
             Paragraph("斤量", header_cell_style), Paragraph("目", header_cell_style),
             Paragraph("全判", header_cell_style), Paragraph("断裁後", header_cell_style),
             Paragraph("枚数", header_cell_style), Paragraph("納入日", header_cell_style),
@@ -307,7 +311,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
                 (row.get('時間', ''), True, False),
             ]
             table_content.append([
-                Paragraph(str(v if v is not None else ''), _pick_cell_style(None, v, fc, fn))
+                Paragraph(_fmt_bold_cell(v), _pick_cell_style(v, fc, fn))
                 for v, fc, fn in vals
             ])
             r_idx = len(table_content) - 1
@@ -320,12 +324,12 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
         span_last_col = len(col_widths) - 1
         table_content.append([
             Paragraph("用途", header_cell_style), Paragraph("納品先", header_cell_style),
-            Paragraph("用紙銘柄", header_cell_style), Paragraph("印刷サイズ", header_cell_style),
+            Paragraph("用紙銘柄", header_cell_style), Paragraph("印刷 サイズ", header_cell_style),
             Paragraph("斤量", header_cell_style), Paragraph("目", header_cell_style),
             Paragraph("通数", header_cell_style), Paragraph("頁数", header_cell_style),
             Paragraph("表/裏", header_cell_style), Paragraph("台数", header_cell_style),
             Paragraph("版数", header_cell_style), Paragraph("納入日", header_cell_style),
-            Paragraph("時間", header_cell_style), Paragraph("仕上サイズ", header_cell_style),
+            Paragraph("時間", header_cell_style), Paragraph("仕上 サイズ", header_cell_style),
             Paragraph("個数", header_cell_style)
         ])
         for row in rows_data:
@@ -349,7 +353,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
                 (row.get('個数', ''), False, True),
             ]
             table_content.append([
-                Paragraph(str(v if v is not None else ''), _pick_cell_style(None, v, fc, fn))
+                Paragraph(_fmt_bold_cell(v), _pick_cell_style(v, fc, fn))
                 for v, fc, fn in vals
             ])
             r_idx = len(table_content) - 1
@@ -379,7 +383,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
                 (row.get('時間', ''), True, False),
             ]
             table_content.append([
-                Paragraph(str(v if v is not None else ''), _pick_cell_style(None, v, fc, fn))
+                Paragraph(_fmt_bold_cell(v), _pick_cell_style(v, fc, fn))
                 for v, fc, fn in vals
             ])
             r_idx = len(table_content) - 1
@@ -408,7 +412,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
                 (row.get('合計金額', ''), False, True),
             ]
             table_content.append([
-                Paragraph(str(v if v is not None else ''), _pick_cell_style(None, v, fc, fn))
+                Paragraph(_fmt_bold_cell(v), _pick_cell_style(v, fc, fn))
                 for v, fc, fn in vals
             ])
             r_idx = len(table_content) - 1
