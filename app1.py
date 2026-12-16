@@ -182,7 +182,7 @@ def generate_excel_download(lists_by_type, start_str, end_str):
     return output.getvalue()
 
 # ==========================================
-# PDF生成関数 (A5横サイズ)
+# PDF生成関数 (A5横サイズ・FAX向け白背景仕様)
 # ==========================================
 def _calc_col_widths(char_counts, total_width=555.0):
     total_chars = sum(char_counts)
@@ -215,15 +215,15 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     else:
         font_name = 'Helvetica'
         
-    NAVY_MAIN = colors.HexColor('#1B365D')
-    NAVY_LIGHT = colors.HexColor('#F0F4F8')
-    TEXT_DARK = colors.HexColor('#222222')
+    BORDER_DARK = colors.HexColor('#222222')
+    BORDER_LIGHT = colors.HexColor('#888888')
+    TEXT_DARK = colors.HexColor('#111111')
     
-    title_style = ParagraphStyle('TitleStyle', fontName=font_name, fontSize=12, leading=14, textColor=NAVY_MAIN, alignment=1)
+    title_style = ParagraphStyle('TitleStyle', fontName=font_name, fontSize=12, leading=14, textColor=TEXT_DARK, alignment=1)
     cell_left_style = ParagraphStyle('CellLeftStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=0)
     cell_center_style = ParagraphStyle('CellCenterStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=1)
     cell_right_style = ParagraphStyle('CellRightStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=2)
-    header_cell_style = ParagraphStyle('HeaderCellStyle', fontName=font_name, fontSize=7, leading=9, textColor=colors.white, alignment=1)
+    header_cell_style = ParagraphStyle('HeaderCellStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=1)
     issuer_style = ParagraphStyle('IssuerStyle', fontName=font_name, fontSize=7.5, leading=10, textColor=TEXT_DARK)
     date_style = ParagraphStyle('DateStyle', fontName=font_name, fontSize=8, leading=10, textColor=TEXT_DARK, alignment=2)
     
@@ -253,9 +253,9 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     
     t_header = Table(header_table_data, colWidths=[215, 340])
     t_header.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,-1), NAVY_LIGHT),
-        ('BOX', (0,0), (-1,-1), 1, NAVY_MAIN),
-        ('INNERGRID', (0,0), (-1,-1), 0.5, colors.HexColor('#D0DCE5')),
+        ('BACKGROUND', (0,0), (-1,-1), colors.white),
+        ('BOX', (0,0), (-1,-1), 1, BORDER_DARK),
+        ('INNERGRID', (0,0), (-1,-1), 0.5, BORDER_LIGHT),
         ('TOPPADDING', (0,0), (-1,-1), 4),
         ('BOTTOMPADDING', (0,0), (-1,-1), 4),
         ('LEFTPADDING', (0,0), (-1,-1), 6),
@@ -274,9 +274,10 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
 
     table_content = []
     table_styles = [
-        ('BOX', (0,0), (-1,-1), 1, NAVY_MAIN),
-        ('INNERGRID', (0,0), (-1,-1), 0.5, colors.lightgrey),
-        ('BACKGROUND', (0,0), (-1,0), NAVY_MAIN),
+        ('BOX', (0,0), (-1,-1), 1, BORDER_DARK),
+        ('INNERGRID', (0,0), (-1,-1), 0.5, BORDER_LIGHT),
+        ('BACKGROUND', (0,0), (-1,-1), colors.white),
+        ('LINEBELOW', (0,0), (-1,0), 1.2, BORDER_DARK),
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
         ('TOPPADDING', (0,0), (-1,-1), 3),
         ('BOTTOMPADDING', (0,0), (-1,-1), 3),
@@ -288,12 +289,12 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
         col_widths = _calc_col_widths([4, 9, 8, 6, 3, 2, 4, 3, 3, 3, 2])
         span_last_col = len(col_widths) - 1
         table_content.append([
-            Paragraph("用途", header_cell_style), Paragraph("納品先", header_cell_style),
-            Paragraph("用紙銘柄", header_cell_style), Paragraph("原紙 サイズ", header_cell_style),
-            Paragraph("斤量", header_cell_style), Paragraph("目", header_cell_style),
-            Paragraph("全判", header_cell_style), Paragraph("断裁後", header_cell_style),
-            Paragraph("枚数", header_cell_style), Paragraph("納入日", header_cell_style),
-            Paragraph("時間", header_cell_style)
+            Paragraph("<b>用途</b>", header_cell_style), Paragraph("<b>納品先</b>", header_cell_style),
+            Paragraph("<b>用紙銘柄</b>", header_cell_style), Paragraph("<b>原紙 サイズ</b>", header_cell_style),
+            Paragraph("<b>斤量</b>", header_cell_style), Paragraph("<b>目</b>", header_cell_style),
+            Paragraph("<b>全判</b>", header_cell_style), Paragraph("<b>断裁後</b>", header_cell_style),
+            Paragraph("<b>枚数</b>", header_cell_style), Paragraph("<b>納入日</b>", header_cell_style),
+            Paragraph("<b>時間</b>", header_cell_style)
         ])
         for row in rows_data:
             n_date = str(row.get('納入日', ''))[5:]
@@ -317,20 +318,20 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
             r_idx = len(table_content) - 1
             table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_left_style)] + [''] * span_last_col)
             table_styles.append(('SPAN', (0, r_idx + 1), (span_last_col, r_idx + 1)))
-            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.HexColor('#F8F9FA')))
+            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.white))
 
     elif sub_type == "印刷発注":
         col_widths = _calc_col_widths([4, 9, 8, 3, 3, 2, 4, 3, 3, 2, 2, 3, 2, 4, 3])
         span_last_col = len(col_widths) - 1
         table_content.append([
-            Paragraph("用途", header_cell_style), Paragraph("納品先", header_cell_style),
-            Paragraph("用紙銘柄", header_cell_style), Paragraph("印刷 サイズ", header_cell_style),
-            Paragraph("斤量", header_cell_style), Paragraph("目", header_cell_style),
-            Paragraph("通数", header_cell_style), Paragraph("頁数", header_cell_style),
-            Paragraph("表/裏", header_cell_style), Paragraph("台数", header_cell_style),
-            Paragraph("版数", header_cell_style), Paragraph("納入日", header_cell_style),
-            Paragraph("時間", header_cell_style), Paragraph("仕上 サイズ", header_cell_style),
-            Paragraph("個数", header_cell_style)
+            Paragraph("<b>用途</b>", header_cell_style), Paragraph("<b>納品先</b>", header_cell_style),
+            Paragraph("<b>用紙銘柄</b>", header_cell_style), Paragraph("<b>印刷 サイズ</b>", header_cell_style),
+            Paragraph("<b>斤量</b>", header_cell_style), Paragraph("<b>目</b>", header_cell_style),
+            Paragraph("<b>通数</b>", header_cell_style), Paragraph("<b>頁数</b>", header_cell_style),
+            Paragraph("<b>表/裏</b>", header_cell_style), Paragraph("<b>台数</b>", header_cell_style),
+            Paragraph("<b>版数</b>", header_cell_style), Paragraph("<b>納入日</b>", header_cell_style),
+            Paragraph("<b>時間</b>", header_cell_style), Paragraph("<b>仕上 サイズ</b>", header_cell_style),
+            Paragraph("<b>個数</b>", header_cell_style)
         ])
         for row in rows_data:
             n_date = str(row.get('納入日', ''))[5:]
@@ -359,16 +360,16 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
             r_idx = len(table_content) - 1
             table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_left_style)] + [''] * span_last_col)
             table_styles.append(('SPAN', (0, r_idx + 1), (span_last_col, r_idx + 1)))
-            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.HexColor('#F8F9FA')))
+            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.white))
 
     elif sub_type == "製本発注":
         col_widths = _calc_col_widths([4, 9, 9, 9, 10, 4, 4, 3])
         span_last_col = len(col_widths) - 1
         table_content.append([
-            Paragraph("用途", header_cell_style), Paragraph("納品先", header_cell_style),
-            Paragraph("製本", header_cell_style), Paragraph("加工", header_cell_style),
-            Paragraph("詳細", header_cell_style), Paragraph("部数", header_cell_style),
-            Paragraph("納入日", header_cell_style), Paragraph("時間", header_cell_style)
+            Paragraph("<b>用途</b>", header_cell_style), Paragraph("<b>納品先</b>", header_cell_style),
+            Paragraph("<b>製本</b>", header_cell_style), Paragraph("<b>加工</b>", header_cell_style),
+            Paragraph("<b>詳細</b>", header_cell_style), Paragraph("<b>部数</b>", header_cell_style),
+            Paragraph("<b>納入日</b>", header_cell_style), Paragraph("<b>時間</b>", header_cell_style)
         ])
         for row in rows_data:
             n_date = str(row.get('納入日', ''))[5:]
@@ -389,16 +390,16 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
             r_idx = len(table_content) - 1
             table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_left_style)] + [''] * span_last_col)
             table_styles.append(('SPAN', (0, r_idx + 1), (span_last_col, r_idx + 1)))
-            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.HexColor('#F8F9FA')))
+            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.white))
 
     elif sub_type == "その他発注":
         col_widths = _calc_col_widths([9, 4, 3, 12, 4, 4, 4])
         span_last_col = len(col_widths) - 1
         table_content.append([
-            Paragraph("納品先", header_cell_style), Paragraph("納入日", header_cell_style),
-            Paragraph("時間", header_cell_style), Paragraph("依頼内容", header_cell_style),
-            Paragraph("部数", header_cell_style), Paragraph("仕入単価", header_cell_style),
-            Paragraph("合計", header_cell_style)
+            Paragraph("<b>納品先</b>", header_cell_style), Paragraph("<b>納入日</b>", header_cell_style),
+            Paragraph("<b>時間</b>", header_cell_style), Paragraph("<b>依頼内容</b>", header_cell_style),
+            Paragraph("<b>部数</b>", header_cell_style), Paragraph("<b>仕入単価</b>", header_cell_style),
+            Paragraph("<b>合計</b>", header_cell_style)
         ])
         for row in rows_data:
             n_date = str(row.get('納入日', ''))[5:]
@@ -418,7 +419,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
             r_idx = len(table_content) - 1
             table_content.append([Paragraph(f"<b>備考:</b> {row.get('備考', '')}", cell_left_style)] + [''] * span_last_col)
             table_styles.append(('SPAN', (0, r_idx + 1), (span_last_col, r_idx + 1)))
-            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.HexColor('#F8F9FA')))
+            table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.white))
 
     t_main = Table(table_content, colWidths=col_widths)
     t_main.setStyle(TableStyle(table_styles))
