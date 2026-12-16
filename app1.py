@@ -292,8 +292,8 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
             Paragraph("<b>用途</b>", header_cell_style), Paragraph("<b>納品先</b>", header_cell_style),
             Paragraph("<b>用紙銘柄</b>", header_cell_style), Paragraph("<b>原紙 サイズ</b>", header_cell_style),
             Paragraph("<b>斤量</b>", header_cell_style), Paragraph("<b>目</b>", header_cell_style),
-            Paragraph("<b>全判</b>", header_cell_style), Paragraph("<b>断裁後</b>", header_cell_style),
-            Paragraph("<b>枚数</b>", header_cell_style), Paragraph("<b>納入日</b>", header_cell_style),
+            Paragraph("<b>全判枚数</b>", header_cell_style), Paragraph("<b>断裁後</b>", header_cell_style),
+            Paragraph("<b>納入枚数</b>", header_cell_style), Paragraph("<b>納入日</b>", header_cell_style),
             Paragraph("<b>時間</b>", header_cell_style)
         ])
         for row in rows_data:
