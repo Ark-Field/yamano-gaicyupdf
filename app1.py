@@ -81,6 +81,7 @@ LABEL_MAPPINGS = {
     "field-162": { # 印刷発注
         "field-162_19": "用途", "field-162_17": "納品先", "field-162_1": "用紙銘柄",
         "field-162_2": "印刷サイズ", "field-162_21": "斤量", "field-162_20": "目",
+        "field-162_25": "用紙入数",
         "field-162_6": "通数", "field-162_7": "頁数", "field-162_9": "色表",
         "field-162_10": "色裏", "field-162_11": "台数", "field-162_12": "版数",
         "field-162_13": "納入日", "field-162_18": "時間", "field-162_24": "仕上サイズ",
@@ -223,7 +224,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     cell_left_style = ParagraphStyle('CellLeftStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=0)
     cell_center_style = ParagraphStyle('CellCenterStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=1)
     cell_right_style = ParagraphStyle('CellRightStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=2)
-    header_cell_style = ParagraphStyle('HeaderCellStyle', fontName=font_name, fontSize=7, leading=9, textColor=TEXT_DARK, alignment=1)
+    header_cell_style = ParagraphStyle('HeaderCellStyle', fontName=font_name, fontSize=7, leading=8.5, textColor=TEXT_DARK, alignment=1)
     issuer_style = ParagraphStyle('IssuerStyle', fontName=font_name, fontSize=7.5, leading=10, textColor=TEXT_DARK)
     date_style = ParagraphStyle('DateStyle', fontName=font_name, fontSize=8, leading=10, textColor=TEXT_DARK, alignment=2)
     
@@ -256,6 +257,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
         ('BACKGROUND', (0,0), (-1,-1), colors.white),
         ('BOX', (0,0), (-1,-1), 1, BORDER_DARK),
         ('INNERGRID', (0,0), (-1,-1), 0.5, BORDER_LIGHT),
+        ('LINEBELOW', (0,0), (-1,0), 2.0, BORDER_DARK),
         ('TOPPADDING', (0,0), (-1,-1), 4),
         ('BOTTOMPADDING', (0,0), (-1,-1), 4),
         ('LEFTPADDING', (0,0), (-1,-1), 6),
@@ -281,8 +283,8 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
         ('TOPPADDING', (0,0), (-1,-1), 3),
         ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('LEFTPADDING', (0,0), (-1,-1), 3),
-        ('RIGHTPADDING', (0,0), (-1,-1), 3),
+        ('LEFTPADDING', (0,0), (-1,-1), 2.5),
+        ('RIGHTPADDING', (0,0), (-1,-1), 2.5),
     ]
 
     if sub_type == "用紙発注":
@@ -321,12 +323,14 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
             table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.white))
 
     elif sub_type == "印刷発注":
-        col_widths = _calc_col_widths([4, 9, 8, 3, 3, 2, 4, 3, 3, 2, 2, 3, 2, 4, 3])
+        # 用途, 納品先, 用紙銘柄, 印刷サイズ, 斤量, 目, 用紙/入数, 通数, 頁数, 表/裏, 台数, 版数, 納入日, 時間, 仕上サイズ, 個数
+        col_widths = _calc_col_widths([4, 8, 7, 3, 3, 2, 3, 3, 2, 3, 2, 2, 3, 2, 4, 3])
         span_last_col = len(col_widths) - 1
         table_content.append([
             Paragraph("<b>用途</b>", header_cell_style), Paragraph("<b>納品先</b>", header_cell_style),
             Paragraph("<b>用紙銘柄</b>", header_cell_style), Paragraph("<b>印刷 サイズ</b>", header_cell_style),
             Paragraph("<b>斤量</b>", header_cell_style), Paragraph("<b>目</b>", header_cell_style),
+            Paragraph("<b>用紙／<br/>入数</b>", header_cell_style),
             Paragraph("<b>通数</b>", header_cell_style), Paragraph("<b>頁数</b>", header_cell_style),
             Paragraph("<b>表/裏</b>", header_cell_style), Paragraph("<b>台数</b>", header_cell_style),
             Paragraph("<b>版数</b>", header_cell_style), Paragraph("<b>納入日</b>", header_cell_style),
@@ -343,6 +347,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
                 (row.get('印刷サイズ', ''), False, False),
                 (row.get('斤量', ''), False, False),
                 (row.get('目', ''), False, False),
+                (row.get('用紙入数', ''), False, True),
                 (row.get('通数', ''), False, True),
                 (row.get('頁数', ''), False, True),
                 (omote_ura, True, False),
@@ -598,6 +603,7 @@ with tab_summary:
                                     "用途": d.get("用途", ""), "納品先": d.get("納品先", ""),
                                     "用紙銘柄": d.get("用紙銘柄", ""), "印刷サイズ": d.get("印刷サイズ", ""),
                                     "斤量": d.get("斤量", ""), "目": d.get("目", ""),
+                                    "用紙入数": d.get("用紙入数", ""),
                                     "通数": d.get("通数", ""), "頁数": d.get("頁数", ""),
                                     "色表": d.get("色表", ""), "色裏": d.get("色裏", ""),
                                     "台数": d.get("台数", ""), "版数": d.get("版数", ""),
