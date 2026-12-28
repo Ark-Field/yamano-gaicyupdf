@@ -76,7 +76,7 @@ LABEL_MAPPINGS = {
         "field-151_25": "原紙サイズ", "field-151_4": "斤量", "field-151_3": "目",
         "field-151_20": "全判紙数", "field-151_26": "断裁後サイズ", "field-151_35": "納入枚数",
         "field-151_17": "納入日", "field-151_23": "時間", "field-151_24": "備考",
-        "field-151_18": "発注先", "field-151_16": "発注者",
+        "field-151_18": "発注先", "field-151_16": "発注者", "field-151_39": "発注済",
     },
     "field-162": { # 印刷発注
         "field-162_19": "用途", "field-162_17": "納品先", "field-162_1": "用紙銘柄",
@@ -86,21 +86,30 @@ LABEL_MAPPINGS = {
         "field-162_10": "色裏", "field-162_11": "台数", "field-162_12": "版数",
         "field-162_13": "納入日", "field-162_18": "時間", "field-162_24": "仕上サイズ",
         "field-162_22": "個数", "field-162_16": "備考",
-        "field-162_5": "発注先", "field-162_14": "発注者",
+        "field-162_5": "発注先", "field-162_14": "発注者", "field-162_26": "発注済",
     },
     "field-153": { # 製本発注
         "field-153_1": "用途", "field-153_31": "納品先", "field-153_33": "製本",
         "field-153_34": "加工", "field-153_29": "詳細", "field-153_8": "部数",
         "field-153_26": "納入日", "field-153_32": "時間", "field-153_12": "備考",
-        "field-153_27": "発注先", "field-153_9": "発注者"
+        "field-153_27": "発注先", "field-153_9": "発注者", "field-153_35": "発注済",
     },
     "field-155": { # その他発注
         "field-155_6": "発注先", "field-155_10": "納品先", "field-155_7": "数量",
         "field-155_3": "仕入単価", "field-155_9": "合計金額", "field-155_4": "納入日",
         "field-155_8": "時間", "field-155_1": "作業内容・仕様", "field-155_11": "備考",
-        "field-155_5": "発注者",
+        "field-155_5": "発注者", "field-155_12": "発注済",
     }
 }
+
+def _is_ordered_done(val) -> bool:
+    if isinstance(val, list):
+        return any(str(v).strip() == "済" for v in val)
+    return str(val or "").strip() == "済"
+
+def _sanitize_filename(name: str) -> str:
+    cleaned = re.sub(r'[\\/:*?"<>|]', "_", str(name or "")).strip()
+    return cleaned or "未設定"
 
 def parse_sub_table(sub_list, target_field_id):
     flattened = []
@@ -232,6 +241,7 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
     
     order_no = rec.get('field-95', '')
     customer = rec.get('field-98', '')
+    item_name_1 = rec.get('field-7', '')
     staff_name = rows_data[0].get('発注者', rec.get('field-100', '')) if rows_data else rec.get('field-100', '')
     today_str = date.today().strftime("%Y年%m月%d日")
     display_sub_type = "発注" if sub_type == "その他発注" else sub_type
@@ -242,9 +252,10 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
         f"<b>担当:</b> {staff_name}"
     )
     
+    item_part = f"（{item_name_1}）" if item_name_1 else ""
     dest_html = (
         f"<b>発注先:</b> <font size=10><b>{supplier_name} 御中</b></font><br/>"
-        f"<b>発注番号:</b> {order_no}  <b>得意先名:</b> {customer}"
+        f"<b>発注番号:</b> {order_no}  <b>得意先名:</b> {customer}  {item_part}"
     )
     
     header_table_data = [
@@ -323,7 +334,6 @@ def generate_order_pdf(rec, sub_type, supplier_name, rows_data):
             table_styles.append(('BACKGROUND', (0, r_idx + 1), (span_last_col, r_idx + 1), colors.white))
 
     elif sub_type == "印刷発注":
-        # 用途, 納品先, 用紙銘柄, 印刷サイズ, 斤量, 目, 用紙/入数, 通数, 頁数, 表/裏, 台数, 版数, 納入日, 時間, 仕上サイズ, 個数
         col_widths = _calc_col_widths([4, 8, 7, 3, 3, 2, 3, 3, 2, 3, 2, 2, 3, 2, 4, 3])
         span_last_col = len(col_widths) - 1
         table_content.append([
@@ -457,12 +467,18 @@ with tab_order:
             rec = record_data.get("record", record_data)
             st.success("✨ レコードの取得に成功しました！")
             
-            col1, col2, col3 = st.columns(3)
+            order_no_val = str(rec.get('field-95', '') or '')
+            customer_val = str(rec.get('field-98', '') or '')
+            item1_val = str(rec.get('field-7', '') or '')
+            
+            col1, col2, col3, col4 = st.columns(4)
             with col1:
-                st.metric("受注番号", rec.get('field-95', ''))
+                st.metric("受注番号", order_no_val)
             with col2:
-                st.metric("得意先名", rec.get('field-98', ''))
+                st.metric("得意先名", customer_val)
             with col3:
+                st.metric("品名１", item1_val)
+            with col4:
                 st.metric("営業担当者", rec.get('field-100', ''))
                 
             st.markdown("---")
@@ -474,6 +490,10 @@ with tab_order:
                 "製本発注": ("field-153", "発注先"),
                 "その他発注": ("field-155", "発注先")
             }
+            
+            safe_order_no = _sanitize_filename(order_no_val)
+            safe_customer = _sanitize_filename(customer_val)
+            item1_display = f"（{item1_val}）" if item1_val else "（）"
             
             has_supplier_data = False
             for sub_name, (f_id, supplier_key) in target_tables.items():
@@ -487,21 +507,33 @@ with tab_order:
                         if not sup or sup in ["未指定発注先", "未指定", "未定"]:
                             continue
                         if sup not in suppliers:
-                            suppliers[sup] = []
-                        suppliers[sup].append(row)
+                            suppliers[sup] = {"active": [], "excluded": 0}
+                        if _is_ordered_done(row.get("発注済")):
+                            suppliers[sup]["excluded"] += 1
+                        else:
+                            suppliers[sup]["active"].append(row)
                         
-                    for sup_name, rows in suppliers.items():
+                    for sup_name, bucket in suppliers.items():
+                        active_rows = bucket["active"]
+                        excluded_count = bucket["excluded"]
                         has_supplier_data = True
-                        st.markdown(f"**【{sub_name}】 発注先: `{sup_name}`** （明細件数: {len(rows)}件）")
                         
-                        pdf_bytes = generate_order_pdf(rec, sub_name, sup_name, rows)
-                        st.download_button(
-                            label=f"📥 【{sub_name}】 {sup_name} 宛 発注書PDFをダウンロード",
-                            data=pdf_bytes,
-                            file_name=f"発注書_{rec.get('field-95','')}_{sub_name}_{sup_name}殿.pdf",
-                            mime="application/pdf",
-                            key=f"pdf_{f_id}_{sup_name}"
-                        )
+                        st.markdown(f"**【{sub_name}】 発注先: `{sup_name}`** （対象明細: {len(active_rows)}件）")
+                        st.caption(f"{order_no_val}｜{customer_val}｜{item1_display}｜")
+                        
+                        if excluded_count > 0:
+                            st.info(f"除外された件数が{excluded_count}件あります")
+                        
+                        if active_rows:
+                            safe_sup = _sanitize_filename(sup_name)
+                            pdf_bytes = generate_order_pdf(rec, sub_name, sup_name, active_rows)
+                            st.download_button(
+                                label=f"📥 【{sub_name}】 {sup_name} 宛 発注書PDFをダウンロード",
+                                data=pdf_bytes,
+                                file_name=f"発注書_{safe_order_no}_{safe_customer}_{sub_name}_{safe_sup}殿.pdf",
+                                mime="application/pdf",
+                                key=f"pdf_{f_id}_{sup_name}"
+                            )
             if not has_supplier_data:
                 st.info("ℹ️ この受注番号には有効な発注先が指定された外発注明細データが登録されていません。")
         else:
